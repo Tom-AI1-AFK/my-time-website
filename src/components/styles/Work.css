@@ -8,6 +8,15 @@
   color: var(--accentColor);
 }
 
+.work-section .archives-intro {
+  max-width: 640px;
+  margin: 0 0 30px;
+  color: #adacac;
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1.6;
+}
+
 .work-section {
   transition: 0s;
   height: 100vh;

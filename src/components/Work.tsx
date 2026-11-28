@@ -62,22 +62,20 @@ const Work = () => {
     <div className="work-section" id="work">
       <div className="work-container section-container">
         <h2>
-          My <span>Work</span>
+          <span>Archives</span>
         </h2>
+        <p className="archives-intro">
+          Every entry marks an exploration. Mechanisms, actuation tests, and sketches are kept here, frozen in time.
+        </p>
         <div className="work-flex">
           {config.projects.slice(0, 5).map((project, index) => (
             <div className="work-box" key={project.id}>
               <div className="work-info">
                 <div className="work-title">
-                  <h3>0{index + 1}</h3>
-
-                  <div>
-                    <h4>{project.title}</h4>
-                    <p>{project.category}</p>
-                  </div>
+                  <h3>Archive · {String(index + 1).padStart(2, "0")}</h3>
                 </div>
-                <h4>Tools and features</h4>
-                <p>{project.technologies}</p>
+                <h4>{project.title}</h4>
+                <p>{project.description}</p>
               </div>
               <WorkImage image={project.image} alt={project.title} link={project.link} />
             </div>

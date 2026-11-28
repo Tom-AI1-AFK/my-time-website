@@ -1,7 +1,7 @@
 export const config = {
     developer: {
-        name: "Redoyanul",
-        fullName: "Redoyanul Haque",
+        name: "TOM-ZHANG",
+        fullName: "TOM-ZHANG",
         title: "AI & Full-Stack Developer",
         description: "AI & Full-Stack Developer building intelligent systems and modern web applications. Passionate about machine learning, deep learning, and creating next-gen autonomous agents."
     },
@@ -11,8 +11,8 @@ export const config = {
         location: "Bangladesh"
     },
     about: {
-        title: "About Me",
-        description: "I am a self-taught AI & Full-Stack Developer from Bangladesh. I build intelligent systems, chatbots, and modern web applications. My expertise includes Machine Learning, Deep Learning, NLP, and Full-Stack Web Development with React, Node.js, and Python. Currently building next-gen AI Agents and JARVIS-like Personal Assistants. I have a competitive programming mindset and a deep passion for automation. Code is poetry, AI is the canvas."
+        title: "Notes",
+        description: "This is my private time capsule. It preserves iterative structures, failed trials, fleeting inspirations, built for no interview, only for the self who will revisit it someday."
     },
     experiences: [
         {
@@ -103,11 +103,11 @@ export const config = {
     projects: [
         {
             id: 1,
-            title: "Drishti",
+            title: "Tendon-Driven Dexterous Hand with Artificial Muscles",
             category: "AI / LLM",
             technologies: "Python, PyTorch, Transformers, FastAPI, React, MongoDB",
             image: "/images/Drishti.webp",
-            description: "Bangladesh's first intelligent advanced AI chatbot powered by a custom Large Language Model. Features natural language understanding, contextual conversations, and multilingual support including Bengali.",
+            description: "Iterative design, grasping experiments and recorded observations. A trace of the mechanical exploration.",
             link: "https://huggingface.co/red1-for-hek/drishti-ilm-x1"
         },
         {
