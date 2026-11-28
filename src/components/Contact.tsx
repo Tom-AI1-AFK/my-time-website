@@ -3,11 +3,64 @@ import "./styles/Contact.css";
 import { config } from "../config";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 gsap.registerPlugin(ScrollTrigger);
 
+type EchoStatus = "idle" | "sending" | "success" | "error";
+
 const Contact = () => {
+  const [echo, setEcho] = useState("");
+  const [status, setStatus] = useState<EchoStatus>("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const handleEchoSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    const message = echo.trim();
+    if (!message) return;
+
+    const accessKey = import.meta.env.VITE_WEB3FORMS_ACCESS_KEY;
+    if (!accessKey) {
+      setStatus("error");
+      setErrorMessage("Echo is not configured yet (missing Web3Forms access key).");
+      return;
+    }
+
+    setStatus("sending");
+    setErrorMessage("");
+
+    try {
+      const response = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          access_key: accessKey,
+          subject: "New echo from the capsule",
+          from_name: "Echo Capsule",
+          message,
+          botcheck: "",
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data?.message || "Failed to send your echo.");
+      }
+
+      setStatus("success");
+      setEcho("");
+    } catch (error) {
+      setStatus("error");
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to send your echo."
+      );
+    }
+  };
+
   useEffect(() => {
     const contactTimeline = gsap.timeline({
       scrollTrigger: {
@@ -59,7 +112,35 @@ const Contact = () => {
   return (
     <div className="contact-section section-container" id="contact">
       <div className="contact-container">
-        <h3>{config.developer.fullName}</h3>
+        <h3 className="echo-title">Echo</h3>
+        <p className="echo-intro">
+          If you stumble across this capsule, leave a gentle word as a faint echo across time.
+        </p>
+        <form className="echo-form" onSubmit={handleEchoSubmit}>
+          <input
+            type="text"
+            className="echo-input"
+            placeholder="Leave your echo here..."
+            aria-label="Echo message"
+            value={echo}
+            onChange={(e) => setEcho(e.target.value)}
+            maxLength={500}
+            disabled={status === "sending"}
+            data-cursor="disable"
+          />
+          <button
+            type="submit"
+            className="echo-send"
+            disabled={status === "sending" || !echo.trim()}
+            data-cursor="disable"
+          >
+            {status === "sending" ? "Sending..." : "Send"}
+          </button>
+        </form>
+        <p className={`echo-status echo-status-${status}`} aria-live="polite">
+          {status === "success" && "Your echo has been sent. Thank you."}
+          {status === "error" && errorMessage}
+        </p>
         <div className="contact-flex">
           <div className="contact-box">
             <h4>Email</h4>
