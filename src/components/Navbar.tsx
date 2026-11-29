@@ -70,11 +70,11 @@ const Navbar = () => {
           ZZZ
         </a>
         <a
-          href="mailto:redoyanul1234@gmail.com"
+          href="mailto:1743565869@qq.com"
           className="navbar-connect"
           data-cursor="disable"
         >
-          redoyanul1234@gmail.com
+          1743565869@qq.com
         </a>
         <ul>
           <li>

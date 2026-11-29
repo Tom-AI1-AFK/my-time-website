@@ -7,7 +7,7 @@ export const config = {
     },
     social: {
         github: "red1-for-hek",
-        email: "redoyanul1234@gmail.com",
+        email: "1743565869@qq.com",
         location: "Bangladesh"
     },
     about: {
@@ -166,7 +166,7 @@ export const config = {
         }
     ],
     contact: {
-        email: "redoyanul1234@gmail.com",
+        email: "1743565869@qq.com",
         github: "https://github.com/red1-for-hek",
         linkedin: "https://linkedin.com/in/red1-for-hek",
         twitter: "https://x.com/red_1_ul",
