@@ -1,7 +1,7 @@
 {
   // Cloudflare Workers config, used by `npx wrangler deploy`.
   // "name" must match the Worker name in the Cloudflare dashboard.
-  "name": "redoyanulhaque",
+  "name": "my-time-website",
   "main": "worker/index.js",
   "compatibility_date": "2025-10-01",
   // Don't wipe variables set in the dashboard (GROQ_API_KEY) on deploy.

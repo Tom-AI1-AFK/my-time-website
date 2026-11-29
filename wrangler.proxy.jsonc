@@ -1,0 +1,8 @@
+{
+  // Reverse proxy Worker for the Vercel site (see worker/proxy.js).
+  // Deploy with: npx wrangler deploy --config wrangler.proxy.jsonc
+  "name": "my-time-website-proxy",
+  "main": "worker/proxy.js",
+  "compatibility_date": "2025-10-01",
+  "workers_dev": true
+}
