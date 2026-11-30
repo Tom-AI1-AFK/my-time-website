@@ -1,8 +1,8 @@
 import {
   FaGithub,
-  FaInstagram,
-  FaLinkedinIn,
-  FaXTwitter,
+  FaQq,
+  FaBilibili,
+  FaTiktok,
 } from "react-icons/fa6";
 import "./styles/SocialIcons.css";
 import { TbNotes } from "react-icons/tb";
@@ -66,18 +66,18 @@ const SocialIcons = () => {
           </a>
         </span>
         <span>
-          <a href={config.contact.linkedin} target="_blank" rel="noopener noreferrer" title="LinkedIn → Life Trace">
-            <FaLinkedinIn />
+          <a href={config.contact.qq} target="_blank" rel="noopener noreferrer" title="QQ → Start a Chat">
+            <FaQq />
           </a>
         </span>
         <span>
-          <a href={config.contact.twitter} target="_blank" rel="noopener noreferrer" title="X → Random Thoughts">
-            <FaXTwitter />
+          <a href={config.contact.bilibili} target="_blank" rel="noopener noreferrer" title="Bilibili → Motion Logs">
+            <FaBilibili />
           </a>
         </span>
         <span>
-          <a href={config.contact.instagram} target="_blank" rel="noopener noreferrer" title="Instagram → Snippets">
-            <FaInstagram />
+          <a href={config.contact.douyin} target="_blank" rel="noopener noreferrer" title="Douyin → Snippets">
+            <FaTiktok />
           </a>
         </span>
       </div>

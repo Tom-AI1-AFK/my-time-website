@@ -167,7 +167,10 @@ export const config = {
     ],
     contact: {
         email: "1743565869@qq.com",
-        github: "https://github.com/red1-for-hek",
+        github: "https://github.com/Tom-AI1-AFK",
+        qq: "https://wpa.qq.com/msgrd?v=3&uin=1743565869&site=qq&menu=yes",
+        bilibili: "https://space.bilibili.com/627971298",
+        douyin: "https://www.douyin.com/search/le70068?type=user",
         linkedin: "https://linkedin.com/in/red1-for-hek",
         twitter: "https://x.com/red_1_ul",
         facebook: "https://www.facebook.com/redoyanulhaque.hacker.official",
