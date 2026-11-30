@@ -67,6 +67,17 @@ const saveEntry = async (request, bucket) => {
     date: typeof body.date === "string" ? body.date.slice(0, 32) : "",
     title: String(body.title || "").trim().slice(0, 120),
     text: String(body.text || "").slice(0, 20000),
+    mood: String(body.mood || "").slice(0, 8),
+    rating: Math.min(5, Math.max(0, Math.round(Number(body.rating) || 0))),
+    weather: String(body.weather || "").slice(0, 8),
+    tags: Array.isArray(body.tags)
+      ? body.tags
+          .filter((tag) => typeof tag === "string")
+          .map((tag) => tag.trim().slice(0, 16))
+          .filter(Boolean)
+          .slice(0, 8)
+      : [],
+    template: String(body.template || "").slice(0, 24),
     media: normalizeMedia(body.media),
     createdAt: Number(body.createdAt) || Date.now(),
     updatedAt: Date.now(),

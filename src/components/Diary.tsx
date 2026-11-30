@@ -1,6 +1,7 @@
 import {
   ChangeEvent,
   FormEvent,
+  KeyboardEvent,
   useEffect,
   useMemo,
   useState,
@@ -19,6 +20,11 @@ interface DiaryEntry {
   date: string;
   title: string;
   text: string;
+  mood: string;
+  rating: number;
+  weather: string;
+  tags: string[];
+  template: string;
   media: DiaryMedia[];
   createdAt: number;
   updatedAt: number;
@@ -29,34 +35,136 @@ interface Draft {
   date: string;
   title: string;
   text: string;
+  mood: string;
+  rating: number;
+  weather: string;
+  tags: string[];
+  template: string;
   media: DiaryMedia[];
   createdAt?: number;
 }
 
 const MAX_FILE_SIZE = 40 * 1024 * 1024;
+const DRAFT_KEY = "zzz-diary-editor-draft";
+
+const MOODS = [
+  { label: "开心", emoji: "😊", color: "#e6b8a2" },
+  { label: "平静", emoji: "😌", color: "#a9c1d4" },
+  { label: "疲惫", emoji: "🥲", color: "#c3b2a6" },
+  { label: "焦虑", emoji: "😰", color: "#d4b98e" },
+  { label: "惊喜", emoji: "🤩", color: "#e3c17a" },
+  { label: "难过", emoji: "😢", color: "#a8a3c4" },
+];
+
+const WEATHERS = [
+  { label: "晴", emoji: "☀️" },
+  { label: "多云", emoji: "⛅" },
+  { label: "雨", emoji: "🌧" },
+  { label: "雪", emoji: "❄️" },
+  { label: "雾", emoji: "🌫" },
+];
+
+const TEMPLATES = [
+  { id: "blank", name: "空白", title: "", text: "" },
+  {
+    id: "murmur",
+    name: "碎碎念",
+    title: "碎碎念",
+    text: "今天想记下的一些小事：\n\n",
+  },
+  {
+    id: "review",
+    name: "复盘",
+    title: "今日复盘",
+    text: "做成了什么：\n\n没做好的：\n\n明天改进：\n",
+  },
+  {
+    id: "travel",
+    name: "旅行",
+    title: "旅行记录",
+    text: "去了哪里：\n\n看到了什么：\n\n印象最深的一幕：\n",
+  },
+  {
+    id: "reading",
+    name: "读书",
+    title: "读书笔记",
+    text: "书名：\n\n触动我的句子：\n\n我的想法：\n",
+  },
+];
+
+const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-const nowInput = () => {
-  const date = new Date();
+const toInputValue = (timestamp: number) => {
+  const date = new Date(timestamp);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
     date.getDate()
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
+
+const nowInput = () => toInputValue(Date.now());
 
 const timestampOf = (entry: DiaryEntry | Draft) => {
   const value = entry.date ? Date.parse(entry.date) : entry.createdAt || 0;
   return Number.isNaN(value) ? 0 : value;
 };
 
-const formatDate = (value: number) =>
-  new Date(value || Date.now()).toLocaleString("zh-CN", {
+const dayKey = (timestamp: number) => {
+  const date = new Date(timestamp || Date.now());
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}`;
+};
+
+const formatDay = (timestamp: number) =>
+  new Date(timestamp || Date.now()).toLocaleDateString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  });
+
+const formatFull = (timestamp: number) =>
+  new Date(timestamp || Date.now()).toLocaleString("zh-CN", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
   });
+
+const timeOfDay = (timestamp: number) => {
+  const hour = new Date(timestamp || Date.now()).getHours();
+  if (hour >= 5 && hour < 8) return "清晨";
+  if (hour >= 8 && hour < 11) return "上午";
+  if (hour >= 11 && hour < 14) return "午后";
+  if (hour >= 14 && hour < 18) return "下午";
+  if (hour >= 18 && hour < 21) return "傍晚";
+  return "夜晚";
+};
+
+const wordCount = (text: string) => text.replace(/\s/g, "").length;
+
+const moodEmoji = (label: string) =>
+  MOODS.find((mood) => mood.label === label)?.emoji || "";
+
+const weatherEmoji = (label: string) =>
+  WEATHERS.find((weather) => weather.label === label)?.emoji || "";
+
+const moodColor = (label: string) =>
+  MOODS.find((mood) => mood.label === label)?.color || "#c2a4ff";
+
+const emptyDraft = (): Draft => ({
+  date: nowInput(),
+  title: "",
+  text: "",
+  mood: "",
+  rating: 0,
+  weather: "",
+  tags: [],
+  template: "blank",
+  media: [],
+});
 
 const Diary = () => {
   const unlocked = useRecordsUnlocked();
@@ -65,7 +173,18 @@ const Diary = () => {
   const [authError, setAuthError] = useState("");
   const [message, setMessage] = useState("");
 
+  const [view, setView] = useState<"timeline" | "calendar">("timeline");
+  const [query, setQuery] = useState("");
+  const [month, setMonth] = useState(() => {
+    const date = new Date();
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+  });
+  const [selectedDay, setSelectedDay] = useState("");
+
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [restored, setRestored] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [tagInput, setTagInput] = useState("");
   const [detail, setDetail] = useState<DiaryEntry | null>(null);
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<
@@ -122,6 +241,22 @@ const Diary = () => {
     };
   }, [newFiles]);
 
+  useEffect(() => {
+    if (!draft || draft.id) return;
+    setDraftSaved(false);
+
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        setDraftSaved(true);
+      } catch {
+        // 忽略本地存储写入失败
+      }
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [draft]);
+
   const handleUnlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthError("");
@@ -149,8 +284,26 @@ const Diary = () => {
     }
   };
 
+  const readStoredDraft = (): Draft | null => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return null;
+      const stored = JSON.parse(raw) as Draft;
+      if (!stored || (!stored.title && !stored.text && !stored.media?.length)) {
+        return null;
+      }
+      return { ...emptyDraft(), ...stored, id: undefined };
+    } catch {
+      return null;
+    }
+  };
+
   const openCreate = () => {
-    setDraft({ date: nowInput(), title: "", text: "", media: [] });
+    const stored = readStoredDraft();
+    setDraft(stored || emptyDraft());
+    setRestored(Boolean(stored));
+    setDraftSaved(false);
+    setTagInput("");
     setNewFiles([]);
     setEditorError("");
   };
@@ -162,9 +315,17 @@ const Diary = () => {
       date: entry.date || nowInput(),
       title: entry.title,
       text: entry.text,
+      mood: entry.mood || "",
+      rating: entry.rating || 0,
+      weather: entry.weather || "",
+      tags: entry.tags || [],
+      template: entry.template || "blank",
       media: entry.media,
       createdAt: entry.createdAt,
     });
+    setRestored(false);
+    setDraftSaved(false);
+    setTagInput("");
     setNewFiles([]);
     setEditorError("");
   };
@@ -174,6 +335,56 @@ const Diary = () => {
     setDraft(null);
     setNewFiles([]);
     setEditorError("");
+    setTagInput("");
+  };
+
+  const discardDraft = () => {
+    localStorage.removeItem(DRAFT_KEY);
+    setDraft(emptyDraft());
+    setRestored(false);
+    setDraftSaved(false);
+    setNewFiles([]);
+  };
+
+  const applyTemplate = (templateId: string) => {
+    if (!draft) return;
+    const template = TEMPLATES.find((item) => item.id === templateId);
+    if (!template) return;
+
+    if (
+      (draft.title.trim() || draft.text.trim()) &&
+      template.id !== "blank" &&
+      !window.confirm("套用模板会覆盖当前标题和正文，继续？")
+    ) {
+      setDraft({ ...draft, template: templateId });
+      return;
+    }
+
+    setDraft({
+      ...draft,
+      template: templateId,
+      title: template.id === "blank" ? draft.title : template.title,
+      text: template.id === "blank" ? draft.text : template.text,
+    });
+  };
+
+  const addTag = () => {
+    if (!draft) return;
+    const value = tagInput.trim().slice(0, 16);
+    if (!value) return;
+    if (draft.tags.includes(value) || draft.tags.length >= 8) {
+      setTagInput("");
+      return;
+    }
+    setDraft({ ...draft, tags: [...draft.tags, value] });
+    setTagInput("");
+  };
+
+  const handleTagKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      addTag();
+    }
   };
 
   const handlePick = (event: ChangeEvent<HTMLInputElement>) => {
@@ -252,8 +463,11 @@ const Diary = () => {
         throw new Error("save");
       }
 
+      localStorage.removeItem(DRAFT_KEY);
       setDraft(null);
       setNewFiles([]);
+      setRestored(false);
+      setDraftSaved(false);
       await loadEntries();
     } catch {
       setEditorError("保存失败，请检查网络后重试。");
@@ -287,10 +501,22 @@ const Diary = () => {
     }
   };
 
+  const trimmedQuery = query.trim().toLowerCase();
+
+  const filteredEntries = useMemo(() => {
+    if (!trimmedQuery) return entries;
+    return entries.filter((entry) =>
+      [entry.title, entry.text, entry.mood, entry.tags.join(" ")]
+        .join(" ")
+        .toLowerCase()
+        .includes(trimmedQuery)
+    );
+  }, [entries, trimmedQuery]);
+
   const groups = useMemo(() => {
     const map = new Map<number, DiaryEntry[]>();
 
-    [...entries]
+    [...filteredEntries]
       .sort((a, b) => timestampOf(b) - timestampOf(a))
       .forEach((entry) => {
         const year = new Date(timestampOf(entry) || Date.now()).getFullYear();
@@ -299,7 +525,163 @@ const Diary = () => {
       });
 
     return Array.from(map.entries()).sort((a, b) => b[0] - a[0]);
+  }, [filteredEntries]);
+
+  const stats = useMemo(() => {
+    const days = new Set(entries.map((entry) => dayKey(timestampOf(entry))));
+    const cursor = new Date();
+    cursor.setHours(0, 0, 0, 0);
+    if (!days.has(dayKey(cursor.getTime()))) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    let streak = 0;
+    while (days.has(dayKey(cursor.getTime()))) {
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    const counts = new Map<string, number>();
+    entries.forEach((entry) => {
+      const key = dayKey(timestampOf(entry));
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const heat: { key: string; count: number }[] = [];
+    for (let offset = 83; offset >= 0; offset -= 1) {
+      const date = new Date(today);
+      date.setDate(today.getDate() - offset);
+      const key = dayKey(date.getTime());
+      heat.push({ key, count: counts.get(key) || 0 });
+    }
+
+    const moods = MOODS.map((mood) => ({
+      ...mood,
+      count: entries.filter((entry) => entry.mood === mood.label).length,
+    }));
+    const mooded = moods.reduce((sum, mood) => sum + mood.count, 0);
+
+    return {
+      total: entries.length,
+      days: days.size,
+      streak,
+      chars: entries.reduce((sum, entry) => sum + wordCount(entry.text), 0),
+      heat,
+      moods,
+      mooded,
+    };
   }, [entries]);
+
+  const calendarCells = useMemo(() => {
+    const year = month.getFullYear();
+    const monthIndex = month.getMonth();
+    const firstWeekday = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+
+    const cells: (number | null)[] = Array(firstWeekday).fill(null);
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      cells.push(day);
+    }
+    while (cells.length % 7 !== 0) cells.push(null);
+    return cells;
+  }, [month]);
+
+  const entriesByDay = useMemo(() => {
+    const map = new Map<string, DiaryEntry[]>();
+    entries.forEach((entry) => {
+      const key = dayKey(timestampOf(entry));
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(entry);
+    });
+    return map;
+  }, [entries]);
+
+  const dayEntries = useMemo(() => {
+    if (!selectedDay) return [];
+    const list = entriesByDay.get(selectedDay) || [];
+    if (!trimmedQuery) return list;
+    return list.filter((entry) =>
+      [entry.title, entry.text, entry.mood, entry.tags.join(" ")]
+        .join(" ")
+        .toLowerCase()
+        .includes(trimmedQuery)
+    );
+  }, [entriesByDay, selectedDay, trimmedQuery]);
+
+  const changeMonth = (delta: number) => {
+    setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
+    setSelectedDay("");
+  };
+
+  const renderEntry = (entry: DiaryEntry) => {
+    const thumbs = entry.media.filter((item) => item.kind === "image");
+    const preview = entry.text.replace(/\s+/g, " ").slice(0, 120);
+    const timestamp = timestampOf(entry);
+
+    return (
+      <li key={entry.id} className="diary-item">
+        <span
+          className="diary-dot"
+          style={{ background: moodColor(entry.mood) }}
+          aria-hidden="true"
+        />
+        <button
+          type="button"
+          className="diary-card"
+          onClick={() => setDetail(entry)}
+        >
+          <span className="diary-card-meta">
+            {entry.mood && (
+              <span className="diary-mood">
+                {moodEmoji(entry.mood)} {entry.mood}
+              </span>
+            )}
+            {entry.weather && (
+              <span className="diary-weather">{weatherEmoji(entry.weather)}</span>
+            )}
+            {entry.rating > 0 && (
+              <span className="diary-stars" aria-label={`${entry.rating} 星`}>
+                {"★".repeat(entry.rating)}
+              </span>
+            )}
+            <span className="diary-date">
+              {formatDay(timestamp)} · {timeOfDay(timestamp)}
+            </span>
+          </span>
+          {entry.title && <span className="diary-title">{entry.title}</span>}
+          {preview && <span className="diary-excerpt">{preview}</span>}
+          {entry.tags.length > 0 && (
+            <span className="diary-tags">
+              {entry.tags.map((tag) => (
+                <span className="diary-tag" key={tag}>
+                  {tag}
+                </span>
+              ))}
+            </span>
+          )}
+          {thumbs.length > 0 && (
+            <span className="diary-thumbs">
+              {thumbs.slice(0, 3).map((item) => (
+                <img
+                  key={item.key}
+                  src={`/api/diary/file/${item.key}`}
+                  alt=""
+                  loading="lazy"
+                />
+              ))}
+              {entry.media.length > 3 && (
+                <span className="diary-more">+{entry.media.length - 3}</span>
+              )}
+            </span>
+          )}
+          {entry.media.some((item) => item.kind === "video") && (
+            <span className="diary-badge">含视频</span>
+          )}
+        </button>
+      </li>
+    );
+  };
 
   return (
     <section className="diary-section" id="diary">
@@ -340,65 +722,198 @@ const Diary = () => {
             <button type="button" className="diary-primary" onClick={openCreate}>
               写一篇
             </button>
+            <div className="diary-view-toggle" role="group" aria-label="视图切换">
+              <button
+                type="button"
+                className={view === "timeline" ? "is-active" : ""}
+                onClick={() => setView("timeline")}
+              >
+                时间线
+              </button>
+              <button
+                type="button"
+                className={view === "calendar" ? "is-active" : ""}
+                onClick={() => setView("calendar")}
+              >
+                日历
+              </button>
+            </div>
+            <input
+              className="diary-input diary-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索标题、正文、标签"
+            />
             {message && <span className="diary-message">{message}</span>}
           </div>
 
-          {groups.length === 0 ? (
-            <p className="diary-empty">还没有随笔，点「写一篇」开始记录。</p>
-          ) : (
-            groups.map(([year, yearEntries]) => (
-              <div className="diary-year" key={year}>
-                <h4 className="diary-year-label">{year}</h4>
-                <ul className="diary-timeline">
-                  {yearEntries.map((entry) => {
-                    const thumbs = entry.media.filter(
-                      (item) => item.kind === "image"
-                    );
-                    const preview = entry.text.replace(/\s+/g, " ").slice(0, 120);
-
-                    return (
-                      <li key={entry.id} className="diary-item">
-                        <span className="diary-dot" aria-hidden="true" />
-                        <button
-                          type="button"
-                          className="diary-card"
-                          onClick={() => setDetail(entry)}
-                        >
-                          <span className="diary-date">
-                            {formatDate(timestampOf(entry))}
-                          </span>
-                          {entry.title && (
-                            <span className="diary-title">{entry.title}</span>
-                          )}
-                          {preview && <span className="diary-excerpt">{preview}</span>}
-                          {thumbs.length > 0 && (
-                            <span className="diary-thumbs">
-                              {thumbs.slice(0, 3).map((item) => (
-                                <img
-                                  key={item.key}
-                                  src={`/api/diary/file/${item.key}`}
-                                  alt=""
-                                  loading="lazy"
-                                />
-                              ))}
-                              {entry.media.length > 3 && (
-                                <span className="diary-more">
-                                  +{entry.media.length - 3}
-                                </span>
-                              )}
-                            </span>
-                          )}
-                          {entry.media.some((item) => item.kind === "video") && (
-                            <span className="diary-badge">含视频</span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+          {entries.length > 0 && (
+            <div className="diary-stats">
+              <div className="diary-stat">
+                <span className="diary-stat-value">{stats.total}</span>
+                <span className="diary-stat-label">总篇数</span>
               </div>
-            ))
+              <div className="diary-stat">
+                <span className="diary-stat-value">{stats.streak}</span>
+                <span className="diary-stat-label">连续天数</span>
+              </div>
+              <div className="diary-stat">
+                <span className="diary-stat-value">{stats.chars}</span>
+                <span className="diary-stat-label">累计字数</span>
+              </div>
+              <div className="diary-stat">
+                <span className="diary-stat-value">{stats.days}</span>
+                <span className="diary-stat-label">记录天数</span>
+              </div>
+
+              <div className="diary-heatmap" aria-label="最近 12 周写作热力图">
+                {stats.heat.map((cell) => (
+                  <span
+                    key={cell.key}
+                    className={`diary-heat ${cell.count ? "is-on" : ""}`}
+                    title={`${cell.key} · ${cell.count} 篇`}
+                  />
+                ))}
+              </div>
+
+              {stats.mooded > 0 && (
+                <div className="diary-moods">
+                  {stats.moods
+                    .filter((mood) => mood.count > 0)
+                    .map((mood) => (
+                      <div className="diary-mood-bar" key={mood.label}>
+                        <span className="diary-mood-name">
+                          {mood.emoji} {mood.label}
+                        </span>
+                        <span className="diary-mood-track">
+                          <span
+                            className="diary-mood-fill"
+                            style={{
+                              width: `${(mood.count / stats.mooded) * 100}%`,
+                              background: mood.color,
+                            }}
+                          />
+                        </span>
+                        <span className="diary-mood-count">{mood.count}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
           )}
+
+          {view === "calendar" && (
+            <div className="diary-calendar">
+              <div className="diary-cal-head">
+                <button
+                  type="button"
+                  className="diary-cal-nav"
+                  onClick={() => changeMonth(-1)}
+                  aria-label="上个月"
+                >
+                  ‹
+                </button>
+                <span className="diary-cal-title">
+                  {month.getFullYear()} 年 {month.getMonth() + 1} 月
+                </span>
+                <button
+                  type="button"
+                  className="diary-cal-nav"
+                  onClick={() => changeMonth(1)}
+                  aria-label="下个月"
+                >
+                  ›
+                </button>
+              </div>
+
+              <div className="diary-cal-grid">
+                {WEEKDAYS.map((label) => (
+                  <span className="diary-cal-weekday" key={label}>
+                    {label}
+                  </span>
+                ))}
+                {calendarCells.map((day, index) => {
+                  if (!day) {
+                    return (
+                      <span
+                        className="diary-cal-day is-empty"
+                        key={`empty-${index}`}
+                      />
+                    );
+                  }
+                  const key = `${month.getFullYear()}-${pad(
+                    month.getMonth() + 1
+                  )}-${pad(day)}`;
+                  const dayList = entriesByDay.get(key) || [];
+                  const firstMood = dayList.find((entry) => entry.mood)?.mood;
+
+                  return (
+                    <button
+                      type="button"
+                      key={key}
+                      className={`diary-cal-day ${
+                        dayList.length ? "has-entry" : ""
+                      } ${selectedDay === key ? "is-selected" : ""}`}
+                      onClick={() => setSelectedDay(dayList.length ? key : "")}
+                    >
+                      <span>{day}</span>
+                      {dayList.length > 0 && (
+                        <span
+                          className="diary-cal-dot"
+                          style={{ background: moodColor(firstMood || "") }}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedDay ? (
+                <div className="diary-day-panel">
+                  <div className="diary-day-head">
+                    <h4>{selectedDay}</h4>
+                    <button
+                      type="button"
+                      className="diary-link"
+                      onClick={() => setSelectedDay("")}
+                    >
+                      显示全部
+                    </button>
+                  </div>
+                  {dayEntries.length > 0 ? (
+                    <ul className="diary-timeline diary-timeline-compact">
+                      {dayEntries.map(renderEntry)}
+                    </ul>
+                  ) : (
+                    <p className="diary-note">这天没有匹配的记录。</p>
+                  )}
+                </div>
+              ) : (
+                <p className="diary-note">
+                  点击有圆点的日期，查看当天的随笔。
+                </p>
+              )}
+            </div>
+          )}
+
+          {view === "timeline" &&
+            (groups.length === 0 ? (
+              <p className="diary-empty">
+                {trimmedQuery
+                  ? "没有找到匹配的随笔。"
+                  : "还没有随笔，点「写一篇」开始记录。"}
+              </p>
+            ) : (
+              groups.map(([year, yearEntries]) => (
+                <div className="diary-year" key={year}>
+                  <h4 className="diary-year-label">{year}</h4>
+                  <ul className="diary-timeline">
+                    {yearEntries.map(renderEntry)}
+                  </ul>
+                </div>
+              ))
+            ))}
         </>
       )}
 
@@ -410,7 +925,9 @@ const Diary = () => {
           >
             <header className="diary-modal-head">
               <div>
-                <span className="diary-date">{formatDate(timestampOf(detail))}</span>
+                <span className="diary-date">
+                  {formatFull(timestampOf(detail))}
+                </span>
                 {detail.title && <h4>{detail.title}</h4>}
               </div>
               <button
@@ -423,6 +940,29 @@ const Diary = () => {
               </button>
             </header>
 
+            <div className="diary-detail-meta">
+              {detail.mood && (
+                <span className="diary-mood">
+                  {moodEmoji(detail.mood)} {detail.mood}
+                </span>
+              )}
+              {detail.weather && (
+                <span className="diary-weather">
+                  {weatherEmoji(detail.weather)} {detail.weather}
+                </span>
+              )}
+              {detail.rating > 0 && (
+                <span className="diary-stars">
+                  {"★".repeat(detail.rating)}
+                </span>
+              )}
+              {detail.tags.map((tag) => (
+                <span className="diary-tag" key={tag}>
+                  {tag}
+                </span>
+              ))}
+            </div>
+
             {detail.text && <p className="diary-text">{detail.text}</p>}
 
             {detail.media.length > 0 && (
@@ -432,7 +972,7 @@ const Diary = () => {
                     <img
                       key={item.key}
                       src={`/api/diary/file/${item.key}`}
-                      alt={item.name || "日记图片"}
+                      alt={item.name || "随笔图片"}
                     />
                   ) : (
                     <video
@@ -469,12 +1009,23 @@ const Diary = () => {
       {draft && (
         <div className="diary-overlay" onClick={closeEditor}>
           <form
-            className="diary-modal"
+            className="diary-modal diary-editor"
             onSubmit={saveDraft}
             onClick={(event) => event.stopPropagation()}
           >
             <header className="diary-modal-head">
-              <h4>{draft.id ? "编辑随笔" : "写一篇随笔"}</h4>
+              <div>
+                <h4>{draft.id ? "编辑随笔" : "写一篇随笔"}</h4>
+                {!draft.id && (
+                  <span className="diary-note">
+                    {restored
+                      ? "已恢复上次未保存的草稿"
+                      : draftSaved
+                        ? "草稿已自动保存"
+                        : "正在编辑"}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 className="diary-close"
@@ -484,6 +1035,24 @@ const Diary = () => {
                 ×
               </button>
             </header>
+
+            <div className="diary-template-row">
+              <span className="diary-meta-label">模板</span>
+              <div className="diary-chips">
+                {TEMPLATES.map((template) => (
+                  <button
+                    type="button"
+                    key={template.id}
+                    className={`diary-chip ${
+                      draft.template === template.id ? "is-active" : ""
+                    }`}
+                    onClick={() => applyTemplate(template.id)}
+                  >
+                    {template.name}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <label className="diary-field">
               <span>时间</span>
@@ -515,7 +1084,7 @@ const Diary = () => {
               <span>正文</span>
               <textarea
                 className="diary-textarea"
-                rows={6}
+                rows={7}
                 maxLength={20000}
                 value={draft.text}
                 placeholder="今天发生了什么？"
@@ -523,7 +1092,115 @@ const Diary = () => {
                   setDraft({ ...draft, text: event.target.value })
                 }
               />
+              <span className="diary-count">
+                {wordCount(draft.text)} 字 · {timeOfDay(timestampOf(draft))}
+              </span>
             </label>
+
+            <div className="diary-meta">
+              <div className="diary-meta-block">
+                <span className="diary-meta-label">心情</span>
+                <div className="diary-chips">
+                  {MOODS.map((mood) => (
+                    <button
+                      type="button"
+                      key={mood.label}
+                      className={`diary-chip ${
+                        draft.mood === mood.label ? "is-active" : ""
+                      }`}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          mood: draft.mood === mood.label ? "" : mood.label,
+                        })
+                      }
+                    >
+                      {mood.emoji} {mood.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="diary-meta-block">
+                <span className="diary-meta-label">心情评分</span>
+                <div className="diary-stars-input">
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      type="button"
+                      key={value}
+                      className={value <= draft.rating ? "is-on" : ""}
+                      aria-label={`${value} 星`}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          rating: draft.rating === value ? 0 : value,
+                        })
+                      }
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="diary-meta-block">
+                <span className="diary-meta-label">天气</span>
+                <div className="diary-chips">
+                  {WEATHERS.map((weather) => (
+                    <button
+                      type="button"
+                      key={weather.label}
+                      className={`diary-chip ${
+                        draft.weather === weather.label ? "is-active" : ""
+                      }`}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          weather:
+                            draft.weather === weather.label
+                              ? ""
+                              : weather.label,
+                        })
+                      }
+                    >
+                      {weather.emoji} {weather.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="diary-meta-block">
+                <span className="diary-meta-label">标签</span>
+                <div className="diary-tag-editor">
+                  {draft.tags.map((tag) => (
+                    <span className="diary-tag" key={tag}>
+                      {tag}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            tags: draft.tags.filter((item) => item !== tag),
+                          })
+                        }
+                        aria-label={`移除标签 ${tag}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  <input
+                    type="text"
+                    value={tagInput}
+                    maxLength={16}
+                    placeholder="回车添加标签"
+                    onChange={(event) => setTagInput(event.target.value)}
+                    onKeyDown={handleTagKey}
+                    onBlur={addTag}
+                  />
+                </div>
+              </div>
+            </div>
 
             {(draft.media.length > 0 || previews.length > 0) && (
               <div className="diary-editor-media">
@@ -582,6 +1259,15 @@ const Diary = () => {
                 />
               </label>
               <span className="diary-note">单文件上限 40MB</span>
+              {restored && (
+                <button
+                  type="button"
+                  className="diary-link"
+                  onClick={discardDraft}
+                >
+                  清空草稿
+                </button>
+              )}
             </div>
 
             {editorError && <p className="diary-message">{editorError}</p>}
