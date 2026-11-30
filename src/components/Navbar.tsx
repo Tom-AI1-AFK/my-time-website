@@ -94,7 +94,7 @@ const Navbar = () => {
           </li>
           <li>
             <a data-href="#diary" href="#diary">
-              <HoverLinks text="Diary" />
+              <HoverLinks text="随笔" />
             </a>
           </li>
           <li>

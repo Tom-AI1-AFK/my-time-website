@@ -88,7 +88,7 @@ const Diary = () => {
         setMessage(
           response.status === 500
             ? "服务器存储未配置完成（R2 绑定或口令缺失）。"
-            : "加载日记失败，请稍后重试。"
+            : "加载随笔失败，请稍后重试。"
         );
         return;
       }
@@ -98,7 +98,7 @@ const Diary = () => {
       setMessage("");
     } catch {
       setRecordsUnlocked(false);
-      setMessage("网络异常，无法加载日记。");
+      setMessage("网络异常，无法加载随笔。");
     }
   };
 
@@ -263,7 +263,7 @@ const Diary = () => {
   };
 
   const removeEntry = async (entry: DiaryEntry) => {
-    if (!window.confirm("删除这篇日记？里面的图片和视频会一起删除。")) return;
+    if (!window.confirm("删除这篇随笔？里面的图片和视频会一起删除。")) return;
 
     try {
       const response = await fetch(
@@ -304,10 +304,9 @@ const Diary = () => {
   return (
     <section className="diary-section" id="diary">
       <div className="diary-head">
-        <h3>Diary</h3>
+        <h3>随笔</h3>
         <p className="diary-intro">
-          A timeline of days worth remembering. Write a note, attach photos or
-          videos, and open any moment later.
+          按时间轴记下值得记住的日子。写下文字，附上照片或视频，日后点开就能回看。
         </p>
       </div>
 
@@ -321,7 +320,7 @@ const Diary = () => {
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="输入口令解锁 Diary"
+              placeholder="输入口令解锁随笔"
               autoComplete="current-password"
             />
             <button className="diary-primary" type="submit">
@@ -345,7 +344,7 @@ const Diary = () => {
           </div>
 
           {groups.length === 0 ? (
-            <p className="diary-empty">还没有日记，点「写一篇」开始记录。</p>
+            <p className="diary-empty">还没有随笔，点「写一篇」开始记录。</p>
           ) : (
             groups.map(([year, yearEntries]) => (
               <div className="diary-year" key={year}>
@@ -475,7 +474,7 @@ const Diary = () => {
             onClick={(event) => event.stopPropagation()}
           >
             <header className="diary-modal-head">
-              <h4>{draft.id ? "编辑日记" : "写一篇"}</h4>
+              <h4>{draft.id ? "编辑随笔" : "写一篇随笔"}</h4>
               <button
                 type="button"
                 className="diary-close"
