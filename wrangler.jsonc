@@ -6,6 +6,13 @@
   "compatibility_date": "2025-10-01",
   // Don't wipe variables set in the dashboard (GROQ_API_KEY) on deploy.
   "keep_vars": true,
+  // Private media storage for the Records section.
+  "r2_buckets": [
+    {
+      "binding": "RECORDS_BUCKET",
+      "bucket_name": "zzz-records"
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

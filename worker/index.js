@@ -1,6 +1,7 @@
 // Cloudflare Workers entry (used by `npx wrangler deploy`, see wrangler.jsonc).
 // Static files in ./dist are served by Cloudflare directly; only /api/* reaches this script.
 import { onRequest as chat } from '../functions/api/chat.js';
+import { handleRecords } from './records.js';
 
 export default {
     async fetch(request, env) {
@@ -8,6 +9,9 @@ export default {
 
         if (pathname === '/api/chat') {
             return chat({ request, env });
+        }
+        if (pathname === '/api/records' || pathname.startsWith('/api/records/')) {
+            return handleRecords(request, env);
         }
         if (pathname.startsWith('/api/')) {
             return new Response(JSON.stringify({ error: 'Not found' }), {
