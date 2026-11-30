@@ -6,7 +6,7 @@ const KEY_PREFIX = "records/";
 const MAX_FILE_SIZE = 40 * 1024 * 1024;
 const CATEGORIES = new Set(["travel", "holiday", "idphoto"]);
 
-const json = (data, status = 200, headers = {}) =>
+export const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", ...headers },
@@ -21,7 +21,7 @@ const readCookie = (request, name) => {
   return hit ? hit.slice(name.length + 1) : "";
 };
 
-const isAuthorized = (request, env) => {
+export const isAuthorized = (request, env) => {
   if (!env.RECORDS_TOKEN) return false;
   return readCookie(request, COOKIE_NAME) === env.RECORDS_TOKEN;
 };
@@ -137,16 +137,9 @@ const handleUpload = async (request, env) => {
   return json({ id: key, category, kind, caption, createdAt }, 201);
 };
 
-const handleFile = async (request, env) => {
-  const key = decodeURIComponent(
-    new URL(request.url).pathname.slice(FILE_PREFIX.length)
-  );
-  if (!key.startsWith(KEY_PREFIX)) {
-    return json({ error: "not_found" }, 404);
-  }
-
+export const serveObject = async (bucket, key, request) => {
   const rangeHeader = request.headers.get("Range");
-  const object = await env.RECORDS_BUCKET.get(
+  const object = await bucket.get(
     key,
     rangeHeader ? { range: request.headers } : undefined
   );
@@ -169,6 +162,17 @@ const handleFile = async (request, env) => {
 
   headers.set("Content-Length", String(object.size));
   return new Response(object.body, { status: 200, headers });
+};
+
+const handleFile = async (request, env) => {
+  const key = decodeURIComponent(
+    new URL(request.url).pathname.slice(FILE_PREFIX.length)
+  );
+  if (!key.startsWith(KEY_PREFIX)) {
+    return json({ error: "not_found" }, 404);
+  }
+
+  return serveObject(env.RECORDS_BUCKET, key, request);
 };
 
 const handleDelete = async (request, env) => {

@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import "./styles/Records.css";
+import { setRecordsUnlocked, useRecordsUnlocked } from "../utils/recordsAuth";
 
 type RecordCategory = "travel" | "holiday" | "idphoto";
 
@@ -40,9 +41,7 @@ const MAX_FILE_SIZE = 40 * 1024 * 1024;
 const Records = () => {
   const [active, setActive] = useState<RecordCategory>("travel");
   const [items, setItems] = useState<RecordItem[]>([]);
-  const [state, setState] = useState<"checking" | "locked" | "unlocked">(
-    "checking"
-  );
+  const unlocked = useRecordsUnlocked();
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [caption, setCaption] = useState("");
@@ -55,13 +54,13 @@ const Records = () => {
       const response = await fetch("/api/records");
 
       if (response.status === 401) {
-        setState("locked");
+        setRecordsUnlocked(false);
         setItems([]);
         return;
       }
 
       if (!response.ok) {
-        setState("locked");
+        setRecordsUnlocked(false);
         setMessage(
           response.status === 500
             ? "服务器存储未配置完成（R2 绑定或口令缺失）。"
@@ -71,17 +70,21 @@ const Records = () => {
       }
 
       setItems(await response.json());
-      setState("unlocked");
+      setRecordsUnlocked(true);
       setMessage("");
     } catch {
-      setState("locked");
+      setRecordsUnlocked(false);
       setMessage("网络异常，无法加载记录。");
     }
   };
 
   useEffect(() => {
+    if (unlocked === false) {
+      setItems([]);
+      return;
+    }
     loadItems();
-  }, []);
+  }, [unlocked]);
 
   const handleUnlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -96,7 +99,7 @@ const Records = () => {
 
       if (response.ok) {
         setPassword("");
-        await loadItems();
+        setRecordsUnlocked(true);
         return;
       }
 
@@ -117,7 +120,7 @@ const Records = () => {
       // 忽略网络错误，本地仍然锁定
     }
     setItems([]);
-    setState("locked");
+    setRecordsUnlocked(false);
     setMessage("");
   };
 
@@ -153,7 +156,7 @@ const Records = () => {
         });
 
         if (response.status === 401) {
-          setState("locked");
+          setRecordsUnlocked(false);
           setAuthError("会话已过期，请重新输入口令。");
           return;
         }
@@ -180,7 +183,7 @@ const Records = () => {
       const response = await fetch(`/api/records/${id}`, { method: "DELETE" });
 
       if (response.status === 401) {
-        setState("locked");
+        setRecordsUnlocked(false);
         setAuthError("会话已过期，请重新输入口令。");
         return;
       }
@@ -226,7 +229,7 @@ const Records = () => {
               }}
             >
               {category.label}
-              <span className="records-count">{state === "unlocked" ? count : 0}</span>
+              <span className="records-count">{unlocked === true ? count : 0}</span>
             </button>
           );
         })}
@@ -235,11 +238,11 @@ const Records = () => {
       <div className="records-panel">
         <p className="records-hint">{activeHint}</p>
 
-        {state === "checking" && (
+        {unlocked === null && (
           <p className="records-note">正在检查访问口令…</p>
         )}
 
-        {state === "locked" && (
+        {unlocked === false && (
           <form className="records-gate" onSubmit={handleUnlock}>
             <div className="records-gate-row">
               <input
@@ -261,7 +264,7 @@ const Records = () => {
           </form>
         )}
 
-        {state === "unlocked" && (
+        {unlocked === true && (
           <>
             <div className="records-uploader">
               <input
@@ -348,7 +351,7 @@ const Records = () => {
           </>
         )}
 
-        {state !== "unlocked" && message && (
+        {unlocked !== true && message && (
           <p className="records-message">{message}</p>
         )}
       </div>

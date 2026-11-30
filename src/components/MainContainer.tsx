@@ -9,6 +9,7 @@ import SocialIcons from "./SocialIcons";
 import WhatIDo from "./WhatIDo";
 import Work from "./Work";
 import Records from "./Records";
+import Diary from "./Diary";
 import TechStackNew from "./TechStackNew";
 import CallToAction from "./CallToAction";
 import setSplitText from "./utils/splitText";
@@ -73,6 +74,7 @@ const MainContainer = ({ children }: PropsWithChildren) => {
         <Career />
         <Work />
         <Records />
+        <Diary />
         <TechStackNew />
         <CallToAction />
         <Contact />

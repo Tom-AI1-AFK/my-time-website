@@ -2,6 +2,7 @@
 // Static files in ./dist are served by Cloudflare directly; only /api/* reaches this script.
 import { onRequest as chat } from '../functions/api/chat.js';
 import { handleRecords } from './records.js';
+import { handleDiary } from './diary.js';
 
 export default {
     async fetch(request, env) {
@@ -12,6 +13,9 @@ export default {
         }
         if (pathname === '/api/records' || pathname.startsWith('/api/records/')) {
             return handleRecords(request, env);
+        }
+        if (pathname === '/api/diary' || pathname.startsWith('/api/diary/')) {
+            return handleDiary(request, env);
         }
         if (pathname.startsWith('/api/')) {
             return new Response(JSON.stringify({ error: 'Not found' }), {

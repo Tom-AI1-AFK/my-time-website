@@ -93,6 +93,11 @@ const Navbar = () => {
             </a>
           </li>
           <li>
+            <a data-href="#diary" href="#diary">
+              <HoverLinks text="Diary" />
+            </a>
+          </li>
+          <li>
             <a data-href="#contact" href="#contact">
               <HoverLinks text="Echo" />
             </a>
