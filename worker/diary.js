@@ -78,6 +78,9 @@ const saveEntry = async (request, bucket) => {
           .slice(0, 8)
       : [],
     template: String(body.template || "").slice(0, 24),
+    favorite: Boolean(body.favorite),
+    archived: Boolean(body.archived),
+    deletedAt: Number(body.deletedAt) || 0,
     media: normalizeMedia(body.media),
     createdAt: Number(body.createdAt) || Date.now(),
     updatedAt: Date.now(),
@@ -90,8 +93,24 @@ const saveEntry = async (request, bucket) => {
   return json(entry, body.id ? 200 : 201);
 };
 
-const deleteEntry = async (bucket, id) => {
+const deleteEntry = async (bucket, id, hard) => {
   const key = `${ENTRY_PREFIX}${id}.json`;
+
+  if (!hard) {
+    const stored = await bucket.get(key);
+    if (!stored) return json({ ok: true });
+    try {
+      const entry = await stored.json();
+      entry.deletedAt = Date.now();
+      await bucket.put(key, JSON.stringify(entry), {
+        httpMetadata: { contentType: "application/json; charset=utf-8" },
+      });
+      return json(entry);
+    } catch {
+      return json({ error: "corrupted_entry" }, 500);
+    }
+  }
+
   const stored = await bucket.get(key);
 
   if (stored) {
@@ -183,7 +202,8 @@ export const handleDiary = async (request, env) => {
     if (!id) {
       return json({ error: "not_found" }, 404);
     }
-    return deleteEntry(env.RECORDS_BUCKET, id);
+    const hard = new URL(request.url).searchParams.get("hard") === "1";
+    return deleteEntry(env.RECORDS_BUCKET, id, hard);
   }
 
   return json({ error: "not_found" }, 404);

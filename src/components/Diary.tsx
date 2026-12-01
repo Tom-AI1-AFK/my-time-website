@@ -25,6 +25,9 @@ interface DiaryEntry {
   weather: string;
   tags: string[];
   template: string;
+  favorite: boolean;
+  archived: boolean;
+  deletedAt: number;
   media: DiaryMedia[];
   createdAt: number;
   updatedAt: number;
@@ -40,6 +43,9 @@ interface Draft {
   weather: string;
   tags: string[];
   template: string;
+  favorite?: boolean;
+  archived?: boolean;
+  deletedAt?: number;
   media: DiaryMedia[];
   createdAt?: number;
 }
@@ -174,6 +180,9 @@ const Diary = () => {
   const [message, setMessage] = useState("");
 
   const [view, setView] = useState<"timeline" | "calendar">("timeline");
+  const [mode, setMode] = useState<"all" | "favorite" | "archived" | "trash">(
+    "all"
+  );
   const [query, setQuery] = useState("");
   const [month, setMonth] = useState(() => {
     const date = new Date();
@@ -320,6 +329,9 @@ const Diary = () => {
       weather: entry.weather || "",
       tags: entry.tags || [],
       template: entry.template || "blank",
+      favorite: Boolean(entry.favorite),
+      archived: Boolean(entry.archived),
+      deletedAt: entry.deletedAt || 0,
       media: entry.media,
       createdAt: entry.createdAt,
     });
@@ -477,7 +489,7 @@ const Diary = () => {
   };
 
   const removeEntry = async (entry: DiaryEntry) => {
-    if (!window.confirm("删除这篇随笔？里面的图片和视频会一起删除。")) return;
+    if (!window.confirm("把这篇随笔移入回收站？30 天内可以恢复。")) return;
 
     try {
       const response = await fetch(
@@ -501,17 +513,120 @@ const Diary = () => {
     }
   };
 
+  const hardDeleteEntry = async (entry: DiaryEntry) => {
+    if (!window.confirm("彻底删除这篇随笔？图片和视频会一并删除，无法恢复。")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/diary/entries/${encodeURIComponent(entry.id)}?hard=1`,
+        { method: "DELETE" }
+      );
+
+      if (response.status === 401) {
+        setRecordsUnlocked(false);
+        return;
+      }
+      if (!response.ok) {
+        setMessage("删除失败，请重试。");
+        return;
+      }
+
+      setDetail(null);
+      await loadEntries();
+    } catch {
+      setMessage("删除失败，请检查网络。");
+    }
+  };
+
+  const updateEntry = async (
+    entry: DiaryEntry,
+    changes: Partial<Pick<DiaryEntry, "favorite" | "archived" | "deletedAt">>
+  ) => {
+    try {
+      const response = await fetch("/api/diary/entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...entry, ...changes }),
+      });
+
+      if (response.status === 401) {
+        setRecordsUnlocked(false);
+        return;
+      }
+      if (!response.ok) {
+        setMessage("操作失败，请重试。");
+        return;
+      }
+
+      const saved: DiaryEntry = await response.json();
+      setDetail((current) => (current && current.id === saved.id ? saved : current));
+      await loadEntries();
+    } catch {
+      setMessage("操作失败，请检查网络。");
+    }
+  };
+
+  const exportEntry = (entry: DiaryEntry) => {
+    const lines = [
+      `# ${entry.title || "无标题随笔"}`,
+      "",
+      `- 时间：${formatFull(timestampOf(entry))}`,
+      entry.mood ? `- 心情：${moodEmoji(entry.mood)} ${entry.mood}` : "",
+      entry.rating ? `- 评分：${"★".repeat(entry.rating)}` : "",
+      entry.weather ? `- 天气：${weatherEmoji(entry.weather)} ${entry.weather}` : "",
+      entry.tags.length ? `- 标签：${entry.tags.join("、")}` : "",
+      "",
+      entry.text || "",
+      "",
+      ...entry.media.map(
+        (item) =>
+          `${item.kind === "image" ? "![图片]" : "[视频]"}(https://tomzhang.dpdns.org/api/diary/file/${item.key})`
+      ),
+    ].filter((line) => line !== "");
+
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/markdown;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${entry.date?.slice(0, 10) || "diary"}-${
+      entry.title || "随笔"
+    }.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const trimmedQuery = query.trim().toLowerCase();
 
+  const visibleEntries = useMemo(() => {
+    const now = Date.now();
+    const retention = 30 * 24 * 60 * 60 * 1000;
+
+    return entries.filter((entry) => {
+      const inTrash = Boolean(entry.deletedAt) && now - entry.deletedAt < retention;
+
+      if (mode === "trash") return inTrash;
+      if (inTrash) return false;
+      if (mode === "favorite") return Boolean(entry.favorite);
+      if (mode === "archived") return Boolean(entry.archived);
+      return !entry.archived;
+    });
+  }, [entries, mode]);
+
   const filteredEntries = useMemo(() => {
-    if (!trimmedQuery) return entries;
-    return entries.filter((entry) =>
+    if (!trimmedQuery) return visibleEntries;
+    return visibleEntries.filter((entry) =>
       [entry.title, entry.text, entry.mood, entry.tags.join(" ")]
         .join(" ")
         .toLowerCase()
         .includes(trimmedQuery)
     );
-  }, [entries, trimmedQuery]);
+  }, [visibleEntries, trimmedQuery]);
 
   const groups = useMemo(() => {
     const map = new Map<number, DiaryEntry[]>();
@@ -528,7 +643,8 @@ const Diary = () => {
   }, [filteredEntries]);
 
   const stats = useMemo(() => {
-    const days = new Set(entries.map((entry) => dayKey(timestampOf(entry))));
+    const active = entries.filter((entry) => !entry.deletedAt);
+    const days = new Set(active.map((entry) => dayKey(timestampOf(entry))));
     const cursor = new Date();
     cursor.setHours(0, 0, 0, 0);
     if (!days.has(dayKey(cursor.getTime()))) {
@@ -541,7 +657,7 @@ const Diary = () => {
     }
 
     const counts = new Map<string, number>();
-    entries.forEach((entry) => {
+    active.forEach((entry) => {
       const key = dayKey(timestampOf(entry));
       counts.set(key, (counts.get(key) || 0) + 1);
     });
@@ -558,15 +674,15 @@ const Diary = () => {
 
     const moods = MOODS.map((mood) => ({
       ...mood,
-      count: entries.filter((entry) => entry.mood === mood.label).length,
+      count: active.filter((entry) => entry.mood === mood.label).length,
     }));
     const mooded = moods.reduce((sum, mood) => sum + mood.count, 0);
 
     return {
-      total: entries.length,
+      total: active.length,
       days: days.size,
       streak,
-      chars: entries.reduce((sum, entry) => sum + wordCount(entry.text), 0),
+      chars: active.reduce((sum, entry) => sum + wordCount(entry.text), 0),
       heat,
       moods,
       mooded,
@@ -589,13 +705,13 @@ const Diary = () => {
 
   const entriesByDay = useMemo(() => {
     const map = new Map<string, DiaryEntry[]>();
-    entries.forEach((entry) => {
+    visibleEntries.forEach((entry) => {
       const key = dayKey(timestampOf(entry));
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(entry);
     });
     return map;
-  }, [entries]);
+  }, [visibleEntries]);
 
   const dayEntries = useMemo(() => {
     if (!selectedDay) return [];
@@ -648,6 +764,13 @@ const Diary = () => {
             <span className="diary-date">
               {formatDay(timestamp)} · {timeOfDay(timestamp)}
             </span>
+            {entry.favorite && <span className="diary-badge">★ 收藏</span>}
+            {entry.archived && <span className="diary-badge">已归档</span>}
+            {entry.deletedAt && (
+              <span className="diary-badge">
+                回收站 · 剩 {Math.max(0, 30 - Math.floor((Date.now() - entry.deletedAt) / 86400000))} 天
+              </span>
+            )}
           </span>
           {entry.title && <span className="diary-title">{entry.title}</span>}
           {preview && <span className="diary-excerpt">{preview}</span>}
@@ -746,6 +869,29 @@ const Diary = () => {
               placeholder="搜索标题、正文、标签"
             />
             {message && <span className="diary-message">{message}</span>}
+          </div>
+
+          <div className="diary-filters">
+            {(
+              [
+                { id: "all", label: "全部" },
+                { id: "favorite", label: "收藏" },
+                { id: "archived", label: "归档" },
+                { id: "trash", label: "回收站" },
+              ] as const
+            ).map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`diary-filter ${mode === item.id ? "is-active" : ""}`}
+                onClick={() => {
+                  setMode(item.id);
+                  setSelectedDay("");
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
           {entries.length > 0 && (
@@ -902,7 +1048,13 @@ const Diary = () => {
               <p className="diary-empty">
                 {trimmedQuery
                   ? "没有找到匹配的随笔。"
-                  : "还没有随笔，点「写一篇」开始记录。"}
+                  : mode === "trash"
+                    ? "回收站是空的。"
+                    : mode === "favorite"
+                      ? "还没有收藏的随笔。"
+                      : mode === "archived"
+                        ? "没有归档的随笔。"
+                        : "还没有随笔，点「写一篇」开始记录。"}
               </p>
             ) : (
               groups.map(([year, yearEntries]) => (
@@ -987,20 +1139,66 @@ const Diary = () => {
             )}
 
             <footer className="diary-modal-actions">
-              <button
-                type="button"
-                className="diary-secondary"
-                onClick={() => openEdit(detail)}
-              >
-                编辑
-              </button>
-              <button
-                type="button"
-                className="diary-danger"
-                onClick={() => removeEntry(detail)}
-              >
-                删除
-              </button>
+              {detail.deletedAt ? (
+                <>
+                  <button
+                    type="button"
+                    className="diary-secondary"
+                    onClick={() => updateEntry(detail, { deletedAt: 0 })}
+                  >
+                    恢复
+                  </button>
+                  <button
+                    type="button"
+                    className="diary-danger"
+                    onClick={() => hardDeleteEntry(detail)}
+                  >
+                    彻底删除
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="diary-secondary"
+                    onClick={() =>
+                      updateEntry(detail, { favorite: !detail.favorite })
+                    }
+                  >
+                    {detail.favorite ? "取消收藏" : "收藏"}
+                  </button>
+                  <button
+                    type="button"
+                    className="diary-secondary"
+                    onClick={() =>
+                      updateEntry(detail, { archived: !detail.archived })
+                    }
+                  >
+                    {detail.archived ? "取消归档" : "归档"}
+                  </button>
+                  <button
+                    type="button"
+                    className="diary-secondary"
+                    onClick={() => exportEntry(detail)}
+                  >
+                    导出 Markdown
+                  </button>
+                  <button
+                    type="button"
+                    className="diary-secondary"
+                    onClick={() => openEdit(detail)}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    className="diary-danger"
+                    onClick={() => removeEntry(detail)}
+                  >
+                    删除
+                  </button>
+                </>
+              )}
             </footer>
           </article>
         </div>
