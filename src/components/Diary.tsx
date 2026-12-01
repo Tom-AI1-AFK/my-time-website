@@ -568,7 +568,42 @@ const Diary = () => {
     }
   };
 
-  const exportEntry = (entry: DiaryEntry) => {
+  const blobToDataUrl = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+
+  const exportEntry = async (entry: DiaryEntry) => {
+    const origin = window.location.origin;
+    const mediaLines: string[] = [];
+
+    for (const item of entry.media) {
+      const absolute = `${origin}/api/diary/file/${item.key}`;
+
+      if (item.kind === "video") {
+        mediaLines.push(`- 视频（需登录本站查看）：${absolute}`);
+        continue;
+      }
+
+      try {
+        const response = await fetch(absolute);
+        if (!response.ok) throw new Error("fetch");
+
+        const blob = await response.blob();
+        if (blob.size > 8 * 1024 * 1024) {
+          mediaLines.push(`- 图片（需登录本站查看）：${absolute}`);
+          continue;
+        }
+
+        mediaLines.push(`![图片](${await blobToDataUrl(blob)})`);
+      } catch {
+        mediaLines.push(`- 图片（需登录本站查看）：${absolute}`);
+      }
+    }
+
     const lines = [
       `# ${entry.title || "无标题随笔"}`,
       "",
@@ -580,10 +615,7 @@ const Diary = () => {
       "",
       entry.text || "",
       "",
-      ...entry.media.map(
-        (item) =>
-          `${item.kind === "image" ? "![图片]" : "[视频]"}(https://tomzhang.dpdns.org/api/diary/file/${item.key})`
-      ),
+      ...mediaLines,
     ].filter((line) => line !== "");
 
     const blob = new Blob([lines.join("\n")], {
