@@ -8,6 +8,7 @@ import {
 } from "react";
 import "./styles/Diary.css";
 import { setRecordsUnlocked, useRecordsUnlocked } from "../utils/recordsAuth";
+import { createZip } from "../utils/zip";
 
 interface DiaryMedia {
   key: string;
@@ -568,17 +569,15 @@ const Diary = () => {
     }
   };
 
-  const blobToDataUrl = (blob: Blob) =>
-    new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob);
-    });
-
   const exportEntry = async (entry: DiaryEntry) => {
     const origin = window.location.origin;
+    const safeTitle = (entry.title || "随笔")
+      .replace(/[\\/:*?"<>|]/g, "_")
+      .slice(0, 40);
+    const baseName = `${entry.date?.slice(0, 10) || "diary"}-${safeTitle}`;
+    const files: { name: string; data: Uint8Array }[] = [];
     const mediaLines: string[] = [];
+    let imageIndex = 0;
 
     for (const item of entry.media) {
       const absolute = `${origin}/api/diary/file/${item.key}`;
@@ -593,12 +592,19 @@ const Diary = () => {
         if (!response.ok) throw new Error("fetch");
 
         const blob = await response.blob();
-        if (blob.size > 8 * 1024 * 1024) {
-          mediaLines.push(`- 图片（需登录本站查看）：${absolute}`);
-          continue;
-        }
+        const extension =
+          (item.name?.split(".").pop() || "jpg")
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "")
+            .slice(0, 4) || "jpg";
+        imageIndex += 1;
+        const fileName = `images/${imageIndex}.${extension}`;
 
-        mediaLines.push(`![图片](${await blobToDataUrl(blob)})`);
+        files.push({
+          name: fileName,
+          data: new Uint8Array(await blob.arrayBuffer()),
+        });
+        mediaLines.push(`![图片](${fileName})`);
       } catch {
         mediaLines.push(`- 图片（需登录本站查看）：${absolute}`);
       }
@@ -618,15 +624,16 @@ const Diary = () => {
       ...mediaLines,
     ].filter((line) => line !== "");
 
-    const blob = new Blob([lines.join("\n")], {
-      type: "text/markdown;charset=utf-8",
+    files.unshift({
+      name: `${baseName}.md`,
+      data: new TextEncoder().encode(lines.join("\n")),
     });
+
+    const blob = createZip(files);
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${entry.date?.slice(0, 10) || "diary"}-${
-      entry.title || "随笔"
-    }.md`;
+    link.download = `${baseName}.zip`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1213,7 +1220,7 @@ const Diary = () => {
                     className="diary-secondary"
                     onClick={() => exportEntry(detail)}
                   >
-                    导出 Markdown
+                    导出 ZIP
                   </button>
                   <button
                     type="button"
