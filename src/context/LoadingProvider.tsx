@@ -43,6 +43,13 @@ export const LoadingProvider = ({ children }: PropsWithChildren) => {
 
   useEffect(() => {}, [loading]);
 
+  useEffect(() => {
+    if (!isLoading) return;
+    // 兜底：模型加载失败或卡住时，强制结束加载遮罩，避免整页无法点击
+    const timer = setTimeout(() => setLoading(100), 12000);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
+
   return (
     <LoadingContext.Provider value={value as LoadingType}>
       {isLoading && <Loading percent={loading} />}

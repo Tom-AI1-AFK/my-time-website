@@ -54,8 +54,14 @@ const Scene = () => {
       let progress = setProgress((value) => setLoading(value));
       const { loadCharacter } = setCharacter(renderer, scene, camera);
 
-      loadCharacter().then((gltf) => {
-        if (gltf) {
+      const finishLoading = () => progress.clear();
+
+      loadCharacter()
+        .then((gltf) => {
+          if (!gltf) {
+            finishLoading();
+            return;
+          }
           const animations = setAnimations(gltf);
           hoverDivRef.current && animations.hover(gltf, hoverDivRef.current);
           mixer = animations.mixer;
@@ -73,8 +79,8 @@ const Scene = () => {
           window.addEventListener("resize", () =>
             handleResize(renderer, camera, canvasDiv, character)
           );
-        }
-      });
+        })
+        .catch(finishLoading);
 
       let mouse = { x: 0, y: 0 },
         interpolation = { x: 0.1, y: 0.2 };
